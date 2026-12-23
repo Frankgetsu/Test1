@@ -30,7 +30,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const mat=(c,rough=.8,metal=0)=>new THREE.MeshStandardMaterial({color:c,roughness:rough,metalness:metal});
 const stone=mat('#514d49'),dark=mat('#24262b'),gold=mat('#b28a52',.4,.65),steel=mat('#8c9da9',.28,.8),leather=mat('#50382c'),red=mat('#a93427'),flame= new THREE.MeshBasicMaterial({color:'#ff6a2c'});
 function mesh(g,m,p,par=scene){const o=new THREE.Mesh(g,m);o.position.set(...p);par.add(o);return o}
-function group(p=[0,0,0]){const g=new THREE.Group();g.position.set(...p);scene.add(g);return g}
+function group(p=[0,0,0],par=scene){const g=new THREE.Group();g.position.set(...p);par.add(g);return g}
 function box(par,sz,pos,m){const o=new THREE.Mesh(new THREE.BoxGeometry(...sz),m);o.position.set(...pos);par.add(o);return o}
 function sphere(par,r,pos,m,scale=[1,1,1]){const o=new THREE.Mesh(new THREE.SphereGeometry(r,16,12),m);o.position.set(...pos);o.scale.set(...scale);par.add(o);return o}
 function cylinder(par,a,b,h,pos,m,seg=10){const o=new THREE.Mesh(new THREE.CylinderGeometry(a,b,h,seg),m);o.position.set(...pos);par.add(o);return o}
@@ -43,18 +43,18 @@ function makeArena(){
  for(let i=0;i<14;i++){const a=i/14*Math.PI*2;const x=Math.cos(a)*8.5,z=Math.sin(a)*8.5;const rock=mesh(new THREE.DodecahedronGeometry(.35+Math.random()*.4,0),dark,[x,-.05,z]);rock.scale.y=.5}
 }
 function makeKnight(){
- const g=group([0,0,4]);g.userData={hp:100};const body=group();body.rotation.y=Math.PI;
+ const g=group([0,0,4]);g.userData={hp:100};const body=group([0,0,0],g);body.rotation.y=Math.PI;
  sphere(body,.48,[0,1.25,0],steel,[.8,1.2,.55]);box(body,[.7,.18,.58],[0,1.55,0],gold);
  const head=sphere(body,.28,[0,2.05,0],steel,[.85,1,.8]);const helm=mesh(new THREE.ConeGeometry(.3,.55,5),gold,[0,2.42,0],body);helm.rotation.z=Math.PI;
  box(body,[.1,.38,.12],[0,2.02,.25],dark);
- for(const s of [-1,1]){const arm=group([s*.48,1.55,0]);arm.rotation.z=s*.22;sphere(arm,.18,[s*.05,-.2,0],steel,[.8,1.5,.8]);cylinder(arm,.11,.14,.6,[s*.05,-.55,0],leather);const leg=group([s*.23,.85,0]);cylinder(leg,.18,.22,.72,[0,-.28,0],steel);box(leg,[.34,.18,.5],[0,-.67,.12],dark);if(s===1){const sword=group([.05,-.5,.12]);cylinder(sword,.045,.055,.9,[0,.48,0],steel);const guard=box(sword,[.42,.07,.12],[0,.05,0],gold);const h= cylinder(sword,.07,.07,.25,[0,-.08,0],leather);sword.rotation.z=-.28;arm.add(sword)}else{const sh=sphere(arm,.4,[0,-.2,.2],steel,[.9,1.1,.25]);sh.material=gold}}
+ for(const s of [-1,1]){const arm=group([s*.48,1.55,0],body);arm.rotation.z=s*.22;sphere(arm,.18,[s*.05,-.2,0],steel,[.8,1.5,.8]);cylinder(arm,.11,.14,.6,[s*.05,-.55,0],leather);const leg=group([s*.23,.85,0],body);cylinder(leg,.18,.22,.72,[0,-.28,0],steel);box(leg,[.34,.18,.5],[0,-.67,.12],dark);if(s===1){const sword=group([.05,-.5,.12]);cylinder(sword,.045,.055,.9,[0,.48,0],steel);const guard=box(sword,[.42,.07,.12],[0,.05,0],gold);const h= cylinder(sword,.07,.07,.25,[0,-.08,0],leather);sword.rotation.z=-.28;arm.add(sword)}else{const sh=sphere(arm,.4,[0,-.2,.2],steel,[.9,1.1,.25]);sh.material=gold}}
  g.userData.body=body;return g;
 }
 function makeDragon(){
  const g=group([-3,0,-4]);g.userData={};sphere(g,1,[0,1.5,0],mat('#482b2c'),[1.35,.85,1.7]);sphere(g,.58,[0,2.3,-1.25],mat('#633633'),[.9,.85,1.15]);
  const jaw=sphere(g,.38,[0,2.02,-2],red,[.9,.45,1]);for(let s of [-1,1]){sphere(g,.11,[s*.48,2.42,-1.9],gold,[1,.65,.6]);const pupil=sphere(g,.045,[s*.51,2.43,-1.98],dark);const horn=mesh(new THREE.ConeGeometry(.16,.75,7),gold,[s*.42,2.95,-1.2],g);horn.rotation.z=s*.35;
- const wing=group([s*.85,2,0]);wing.userData.side=s;const membrane=new THREE.BufferGeometry();const verts=[0,0,0,s*2.4,.3,-.4,s*1.9,.15,1.8,s*.35,-.2,1.1];membrane.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));membrane.setIndex([0,1,2,0,2,3]);membrane.computeVertexNormals();const wm=new THREE.Mesh(membrane,new THREE.MeshStandardMaterial({color:'#6e3030',side:THREE.DoubleSide,roughness:.7}));wing.add(wm);for(let k=0;k<2;k++){const rib=mesh(new THREE.CylinderGeometry(.035,.055,2.5,6),gold,[s*(1.1+k*.45),.1,.45],wing);rib.rotation.z=s*.9}g.userData['wing'+s]=wing;
- const leg=group([s*.8,.85,.7]);cylinder(leg,.22,.28,.8,[0,-.35,0],red);for(let c=0;c<3;c++)sphere(leg,.1,[s*(.1+c*.09),-.72,.2],dark,[.7,.7,1.2]);
+ const wing=group([s*.85,2,0],g);wing.userData.side=s;const membrane=new THREE.BufferGeometry();const verts=[0,0,0,s*2.4,.3,-.4,s*1.9,.15,1.8,s*.35,-.2,1.1];membrane.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));membrane.setIndex([0,1,2,0,2,3]);membrane.computeVertexNormals();const wm=new THREE.Mesh(membrane,new THREE.MeshStandardMaterial({color:'#6e3030',side:THREE.DoubleSide,roughness:.7}));wing.add(wm);for(let k=0;k<2;k++){const rib=mesh(new THREE.CylinderGeometry(.035,.055,2.5,6),gold,[s*(1.1+k*.45),.1,.45],wing);rib.rotation.z=s*.9}g.userData['wing'+s]=wing;
+ const leg=group([s*.8,.85,.7],g);cylinder(leg,.22,.28,.8,[0,-.35,0],red);for(let c=0;c<3;c++)sphere(leg,.1,[s*(.1+c*.09),-.72,.2],dark,[.7,.7,1.2]);
  }
  const tail=mesh(new THREE.CylinderGeometry(.08,.38,2.4,8),red,[0,1.2,2.4]);tail.rotation.x=Math.PI/2;const tip=mesh(new THREE.ConeGeometry(.28,.65,6),dark,[0,1.2,3.55]);tip.rotation.x=-Math.PI/2;g.userData.tail=tail;return g;
 }
