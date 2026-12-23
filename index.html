@@ -8,7 +8,6 @@
 :root{color-scheme:dark;font-family:Inter,system-ui,Segoe UI,sans-serif}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#090d13;color:#f5ead5}#game{position:fixed;inset:0}canvas{display:block}#hud{position:fixed;inset:0;pointer-events:none;padding:22px;display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(180deg,#05080cbb,transparent 24%,transparent 72%,#05080c99)}.top{display:flex;justify-content:space-between;align-items:flex-start;gap:18px}.brand{font-weight:900;letter-spacing:.18em;text-transform:uppercase;font-size:13px;color:#e9c27b}.boss{width:min(360px,42vw);text-align:right}.barwrap{height:12px;background:#281a1b;border:1px solid #a87b53;border-radius:20px;overflow:hidden;margin-top:8px}.bar{height:100%;width:100%;background:linear-gradient(90deg,#9d2225,#ef6c43);transition:width .12s}.player{width:230px}.player .bar{background:linear-gradient(90deg,#1d786e,#71d4a2)}.mana{height:6px;margin-top:5px}.mana .bar{background:#5e9be8}.bottom{display:flex;justify-content:space-between;align-items:end;gap:18px}.controls,.status{background:#101820d9;border:1px solid #9a79504d;border-radius:12px;padding:12px 15px;backdrop-filter:blur(8px);font-size:12px;line-height:1.7;color:#d4c7b1}.controls b{color:#f3d49a}.status{text-align:right;min-width:180px}.center{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none}.panel{pointer-events:auto;text-align:center;padding:30px 36px;background:#0d141eeF;border:1px solid #b88d55;border-radius:18px;box-shadow:0 20px 80px #000b;max-width:440px}.panel h1{margin:0 0 8px;font-size:32px;letter-spacing:.08em}.panel p{color:#c8bda9;line-height:1.5}.panel button{border:0;border-radius:8px;padding:12px 22px;background:#c18c4b;color:#17100a;font-weight:900;cursor:pointer;letter-spacing:.08em}.hidden{display:none}.hint{color:#a89c89;font-size:11px;margin-top:12px}
 @media(max-width:600px){#hud{padding:12px}.player{width:145px}.boss{width:48vw}.controls{font-size:10px;padding:8px}.status{font-size:10px;min-width:120px}.brand{font-size:10px}}
 </style>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 </head>
 <body>
 <div id="game"></div>
@@ -21,8 +20,11 @@
 </div>
 <div id="overlay" class="center"><div class="panel"><div style="color:#d8aa6a;letter-spacing:.2em;font-size:11px">LA PROVA DEL CACCIATORE</div><h1>DRAGON SLAYER</h1><p>Affronta Malgrax nell'arena delle ceneri. Schiva il fuoco, trova il momento giusto e colpisci.</p><button id="start">INIZIA LA CACCIA</button><div class="hint">WASD per muoverti · SPAZIO per attaccare · SHIFT per schivare</div></div></div>
 <script type="module">
-import * as THREE from 'three';
-const root=document.getElementById('game'), hpEl=document.getElementById('hp'),mpEl=document.getElementById('mp'),bossEl=document.getElementById('bossHp'),stateEl=document.getElementById('state'),overlay=document.getElementById('overlay');
+const overlay=document.getElementById('overlay');
+try {
+const THREE = await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js')
+  .catch(() => import('https://unpkg.com/three@0.160.0/build/three.module.js'));
+const root=document.getElementById('game'), hpEl=document.getElementById('hp'),mpEl=document.getElementById('mp'),bossEl=document.getElementById('bossHp'),stateEl=document.getElementById('state');
 let scene,camera,renderer,clock,player,dragon,keys={},started=false,ended=false,playerHp=100,playerMp=100,dragonHp=100,attackCd=0,dodge=0,shield=0,fireCd=2,breath=null,particles=[],effects=[],anim=0;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const mat=(c,rough=.8,metal=0)=>new THREE.MeshStandardMaterial({color:c,roughness:rough,metalness:metal});
@@ -82,9 +84,29 @@ function update(dt){
  camera.position.x=13+player.position.x*.18;camera.position.z=17+player.position.z*.18;camera.lookAt(player.position.x*.15,0,player.position.z*.15);
 }
 function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.04);update(dt);renderer.render(scene,camera)}
-document.getElementById('start').addEventListener('click',()=>{if(!renderer)init();restart();if(!window.__loop){window.__loop=true;loop()}});
+document.getElementById('start').addEventListener('click',()=>{
+ try {
+   if(!renderer)init();
+   restart();
+   if(!window.__loop){window.__loop=true;loop()}
+ } catch(error) {
+   console.error('Dragon Slayer start error:', error);
+   overlay.classList.remove('hidden');
+   overlay.querySelector('h1').textContent='ERRORE DI AVVIO';
+   overlay.querySelector('p').textContent='Il browser non è riuscito ad avviare la scena 3D. '+(error?.message || String(error))+' — prova ad aggiornare la pagina o ad abilitare l’accelerazione hardware.';
+   document.getElementById('start').textContent='RIPROVA';
+ }
+});
 addEventListener('keydown',e=>{const k=e.key.toLowerCase();keys[k]=true;if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();if(!started)return;if(k==='shift'){dodge=.35;const v=new THREE.Vector3((keys.d?1:0)-(keys.a?1:0),0,(keys.s?1:0)-(keys.w?1:0));if(v.lengthSq())player.position.addScaledVector(v.normalize(),2)}if(k==='q'&&playerMp>=12){playerMp-=12;shield=.8;stateEl.textContent='SCUDO ARCANO'}if(k==='e'&&playerMp>=35){playerMp-=35;if(player.position.distanceTo(dragon.position)<6){dragonHp=clamp(dragonHp-22,0,100);bossEl.style.width=dragonHp+'%';burst(dragon.position.clone().add(new THREE.Vector3(0,1.5,0)),'#75baff',28);if(dragonHp<=0)finish(true)}stateEl.textContent='ESPLOSIONE ARCANA'}}});
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});
 addEventListener('resize',()=>{if(!renderer)return;renderer.setSize(innerWidth,innerHeight);const a=innerWidth/innerHeight;camera.left=-9*a;camera.right=9*a;camera.top=9;camera.bottom=-9;camera.updateProjectionMatrix()});
+} catch(error) {
+ console.error('Dragon Slayer loading error:', error);
+ overlay.classList.remove('hidden');
+ overlay.querySelector('h1').textContent='ERRORE DI CARICAMENTO';
+ overlay.querySelector('p').textContent='Impossibile caricare il motore 3D: '+(error?.message || String(error))+'. Controlla la connessione e ricarica la pagina.';
+ document.getElementById('start').textContent='RICARICA LA PAGINA';
+ document.getElementById('start').onclick=()=>location.reload();
+}
 </script>
 </body></html>
