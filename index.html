@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dragon Slayer — Beta</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,system-ui,Segoe UI,sans-serif}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#090d13;color:#f5ead5}#game{position:fixed;inset:0}canvas{display:block}#hud{position:fixed;inset:0;pointer-events:none;padding:22px;display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(180deg,#05080cbb,transparent 24%,transparent 72%,#05080c99)}.top{display:flex;justify-content:space-between;align-items:flex-start;gap:18px}.brand{font-weight:900;letter-spacing:.18em;text-transform:uppercase;font-size:13px;color:#e9c27b}.boss{width:min(360px,42vw);text-align:right}.barwrap{height:12px;background:#281a1b;border:1px solid #a87b53;border-radius:20px;overflow:hidden;margin-top:8px}.bar{height:100%;width:100%;background:linear-gradient(90deg,#9d2225,#ef6c43);transition:width .12s}.player{width:230px}.player .bar{background:linear-gradient(90deg,#1d786e,#71d4a2)}.mana{height:6px;margin-top:5px}.mana .bar{background:#5e9be8}.bottom{display:flex;justify-content:space-between;align-items:end;gap:18px}.controls,.status{background:#101820d9;border:1px solid #9a79504d;border-radius:12px;padding:12px 15px;backdrop-filter:blur(8px);font-size:12px;line-height:1.7;color:#d4c7b1}.controls b{color:#f3d49a}.status{text-align:right;min-width:180px}.center{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none}.panel{pointer-events:auto;text-align:center;padding:30px 36px;background:#0d141eeF;border:1px solid #b88d55;border-radius:18px;box-shadow:0 20px 80px #000b;max-width:440px}.panel h1{margin:0 0 8px;font-size:32px;letter-spacing:.08em}.panel p{color:#c8bda9;line-height:1.5}.panel button{border:0;border-radius:8px;padding:12px 22px;background:#c18c4b;color:#17100a;font-weight:900;cursor:pointer;letter-spacing:.08em}.hidden{display:none}.hint{color:#a89c89;font-size:11px;margin-top:12px}
+@media(max-width:600px){#hud{padding:12px}.player{width:145px}.boss{width:48vw}.controls{font-size:10px;padding:8px}.status{font-size:10px;min-width:120px}.brand{font-size:10px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+ <div class="top">
+  <div><div class="brand">✦ Dragon Slayer <span style="color:#8e806e">/ Beta 0.1</span></div><div class="player"><div style="font-size:11px;margin-top:14px">CAVALIERE</div><div class="barwrap"><div id="hp" class="bar"></div></div><div class="barwrap mana"><div id="mp" class="bar"></div></div></div></div>
+  <div class="boss"><div style="font-weight:800;letter-spacing:.12em">MALG RAX <span style="color:#bd6d53">· IL DIVORATORE</span></div><div class="barwrap"><div id="bossHp" class="bar"></div></div></div>
+ </div>
+ <div class="bottom"><div class="controls"><b>WASD</b> muovi &nbsp; <b>SPAZIO</b> attacca<br><b>SHIFT</b> schiva &nbsp; <b>Q</b> scudo magico<br><b>E</b> esplosione arcana</div><div class="status"><div id="state">IL DRAGO TI STA CERCANDO</div><div id="distance">ARENA DELLE CENERI</div></div></div>
+</div>
+<div id="overlay" class="center"><div class="panel"><div style="color:#d8aa6a;letter-spacing:.2em;font-size:11px">LA PROVA DEL CACCIATORE</div><h1>DRAGON SLAYER</h1><p>Affronta Malgrax nell'arena delle ceneri. Schiva il fuoco, trova il momento giusto e colpisci.</p><button id="start">INIZIA LA CACCIA</button><div class="hint">WASD per muoverti · SPAZIO per attaccare · SHIFT per schivare</div></div></div>
+<script type="module">
+import * as THREE from 'three';
+const root=document.getElementById('game'), hpEl=document.getElementById('hp'),mpEl=document.getElementById('mp'),bossEl=document.getElementById('bossHp'),stateEl=document.getElementById('state'),overlay=document.getElementById('overlay');
+let scene,camera,renderer,clock,player,dragon,keys={},started=false,ended=false,playerHp=100,playerMp=100,dragonHp=100,attackCd=0,dodge=0,shield=0,fireCd=2,breath=null,particles=[],effects=[],anim=0;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const mat=(c,rough=.8,metal=0)=>new THREE.MeshStandardMaterial({color:c,roughness:rough,metalness:metal});
+const stone=mat('#514d49'),dark=mat('#24262b'),gold=mat('#b28a52',.4,.65),steel=mat('#8c9da9',.28,.8),leather=mat('#50382c'),red=mat('#a93427'),flame= new THREE.MeshBasicMaterial({color:'#ff6a2c'});
+function mesh(g,m,p,par=scene){const o=new THREE.Mesh(g,m);o.position.set(...p);par.add(o);return o}
+function group(p=[0,0,0]){const g=new THREE.Group();g.position.set(...p);scene.add(g);return g}
+function box(par,sz,pos,m){const o=new THREE.Mesh(new THREE.BoxGeometry(...sz),m);o.position.set(...pos);par.add(o);return o}
+function sphere(par,r,pos,m,scale=[1,1,1]){const o=new THREE.Mesh(new THREE.SphereGeometry(r,16,12),m);o.position.set(...pos);o.scale.set(...scale);par.add(o);return o}
+function cylinder(par,a,b,h,pos,m,seg=10){const o=new THREE.Mesh(new THREE.CylinderGeometry(a,b,h,seg),m);o.position.set(...pos);par.add(o);return o}
+function makeArena(){
+ const floor=mesh(new THREE.CircleGeometry(15,80),mat('#383b38'),[0,-.28,0]);floor.rotation.x=-Math.PI/2;
+ const inner=mesh(new THREE.CircleGeometry(10.5,64),mat('#48463f'),[0,-.265,0]);inner.rotation.x=-Math.PI/2;
+ const ring=mesh(new THREE.TorusGeometry(11.5,.18,8,90),gold,[0,-.1,0]);ring.rotation.x=Math.PI/2;
+ for(let i=0;i<32;i++){const a=i/32*Math.PI*2,r=14.1;const x=Math.cos(a)*r,z=Math.sin(a)*r;const p=mesh(new THREE.BoxGeometry(1.2,.7,1.2),i%2?stone:dark,[x,-.05,z]);p.rotation.y=a}
+ for(let i=0;i<8;i++){const a=i/8*Math.PI*2,x=Math.cos(a)*12.8,z=Math.sin(a)*12.8;const col=mesh(new THREE.CylinderGeometry(.42,.55,2.4,8),stone,[x,.9,z]);const cap=mesh(new THREE.CylinderGeometry(.58,.5,.25,8),gold,[x,2.2,z]);const fire=sphere(scene,.25,[x,2.65,z],flame,[.7,1.6,.7]);fire.userData.flicker=Math.random()*6}
+ for(let i=0;i<14;i++){const a=i/14*Math.PI*2;const x=Math.cos(a)*8.5,z=Math.sin(a)*8.5;const rock=mesh(new THREE.DodecahedronGeometry(.35+Math.random()*.4,0),dark,[x,-.05,z]);rock.scale.y=.5}
+}
+function makeKnight(){
+ const g=group([0,0,4]);g.userData={hp:100};const body=group();body.rotation.y=Math.PI;
+ sphere(body,.48,[0,1.25,0],steel,[.8,1.2,.55]);box(body,[.7,.18,.58],[0,1.55,0],gold);
+ const head=sphere(body,.28,[0,2.05,0],steel,[.85,1,.8]);const helm=mesh(new THREE.ConeGeometry(.3,.55,5),gold,[0,2.42,0],body);helm.rotation.z=Math.PI;
+ box(body,[.1,.38,.12],[0,2.02,.25],dark);
+ for(const s of [-1,1]){const arm=group([s*.48,1.55,0]);arm.rotation.z=s*.22;sphere(arm,.18,[s*.05,-.2,0],steel,[.8,1.5,.8]);cylinder(arm,.11,.14,.6,[s*.05,-.55,0],leather);const leg=group([s*.23,.85,0]);cylinder(leg,.18,.22,.72,[0,-.28,0],steel);box(leg,[.34,.18,.5],[0,-.67,.12],dark);if(s===1){const sword=group([.05,-.5,.12]);cylinder(sword,.045,.055,.9,[0,.48,0],steel);const guard=box(sword,[.42,.07,.12],[0,.05,0],gold);const h= cylinder(sword,.07,.07,.25,[0,-.08,0],leather);sword.rotation.z=-.28;arm.add(sword)}else{const sh=sphere(arm,.4,[0,-.2,.2],steel,[.9,1.1,.25]);sh.material=gold}}
+ g.userData.body=body;return g;
+}
+function makeDragon(){
+ const g=group([-3,0,-4]);g.userData={};sphere(g,1,[0,1.5,0],mat('#482b2c'),[1.35,.85,1.7]);sphere(g,.58,[0,2.3,-1.25],mat('#633633'),[.9,.85,1.15]);
+ const jaw=sphere(g,.38,[0,2.02,-2],red,[.9,.45,1]);for(let s of [-1,1]){sphere(g,.11,[s*.48,2.42,-1.9],gold,[1,.65,.6]);const pupil=sphere(g,.045,[s*.51,2.43,-1.98],dark);const horn=mesh(new THREE.ConeGeometry(.16,.75,7),gold,[s*.42,2.95,-1.2],g);horn.rotation.z=s*.35;
+ const wing=group([s*.85,2,0]);wing.userData.side=s;const membrane=new THREE.BufferGeometry();const verts=[0,0,0,s*2.4,.3,-.4,s*1.9,.15,1.8,s*.35,-.2,1.1];membrane.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));membrane.setIndex([0,1,2,0,2,3]);membrane.computeVertexNormals();const wm=new THREE.Mesh(membrane,new THREE.MeshStandardMaterial({color:'#6e3030',side:THREE.DoubleSide,roughness:.7}));wing.add(wm);for(let k=0;k<2;k++){const rib=mesh(new THREE.CylinderGeometry(.035,.055,2.5,6),gold,[s*(1.1+k*.45),.1,.45],wing);rib.rotation.z=s*.9}g.userData['wing'+s]=wing;
+ const leg=group([s*.8,.85,.7]);cylinder(leg,.22,.28,.8,[0,-.35,0],red);for(let c=0;c<3;c++)sphere(leg,.1,[s*(.1+c*.09),-.72,.2],dark,[.7,.7,1.2]);
+ }
+ const tail=mesh(new THREE.CylinderGeometry(.08,.38,2.4,8),red,[0,1.2,2.4]);tail.rotation.x=Math.PI/2;const tip=mesh(new THREE.ConeGeometry(.28,.65,6),dark,[0,1.2,3.55]);tip.rotation.x=-Math.PI/2;g.userData.tail=tail;return g;
+}
+function init(){
+ scene=new THREE.Scene();scene.background=new THREE.Color('#111820');scene.fog=new THREE.Fog('#111820',22,48);
+ camera=new THREE.OrthographicCamera(-12,12,9,-9,.1,100);camera.position.set(13,17,17);camera.lookAt(0,0,0);
+ renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;root.appendChild(renderer.domElement);
+ scene.add(new THREE.HemisphereLight('#a9c5df','#30231b',2));const sun=new THREE.DirectionalLight('#ffe0b0',2.2);sun.position.set(-7,15,8);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);scene.add(sun);
+ makeArena();player=makeKnight();dragon=makeDragon();clock=new THREE.Clock();
+}
+function burst(pos,color='#ff9a43',n=16){for(let i=0;i<n;i++){const o=mesh(new THREE.SphereGeometry(.06+Math.random()*.08,6,6),new THREE.MeshBasicMaterial({color}),pos.toArray());o.userData.vel=new THREE.Vector3((Math.random()-.5)*4,Math.random()*3,(Math.random()-.5)*4);o.userData.life=.5+Math.random()*.5;particles.push(o)}}
+function hitDragon(){if(attackCd>0)return;attackCd=.55;if(player.position.distanceTo(dragon.position)<3.1){dragonHp=clamp(dragonHp-9,0,100);bossEl.style.width=dragonHp+'%';burst(dragon.position.clone().add(new THREE.Vector3(0,1.8,0)),'#ffd28a',12);stateEl.textContent='COLPO A SEGNO!';if(dragonHp<=0)finish(true)}else stateEl.textContent='TROPPO LONTANO'}
+function hitPlayer(dmg){if(dodge>0)return;if(shield>0)dmg*=.25;playerHp=clamp(playerHp-dmg,0,100);hpEl.style.width=playerHp+'%';burst(player.position.clone().add(new THREE.Vector3(0,1,0)),'#e66c4e',8);if(playerHp<=0)finish(false)}
+function finish(win){ended=true;started=false;overlay.classList.remove('hidden');overlay.querySelector('h1').textContent=win?'MALG RAX È CADUTO':'SEI STATO SCONFITTO';overlay.querySelector('p').textContent=win?'La bestia è sconfitta. La valle ricorderà il tuo nome.':'Il drago domina ancora l’arena. Raccogli le forze e riprova.';document.getElementById('start').textContent='GIOCA ANCORA'}
+function restart(){playerHp=100;playerMp=100;dragonHp=100;hpEl.style.width='100%';mpEl.style.width='100%';bossEl.style.width='100%';player.position.set(0,0,4);dragon.position.set(-3,0,-4);dragon.rotation.set(0,0,0);ended=false;started=true;overlay.classList.add('hidden');stateEl.textContent='IL DRAGO TI STA CERCANDO';}
+function update(dt){
+ if(!started||ended)return;anim+=dt;attackCd=Math.max(0,attackCd-dt);dodge=Math.max(0,dodge-dt);shield=Math.max(0,shield-dt);playerMp=Math.min(100,playerMp+dt*7);mpEl.style.width=playerMp+'%';
+ const dir=new THREE.Vector3((keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),0,(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0));if(dir.lengthSq()>0){dir.normalize();player.position.addScaledVector(dir,dt*(dodge>0?10:4.3));player.rotation.y=Math.atan2(dir.x,dir.z);player.userData.body.rotation.z=Math.sin(anim*12)*.035}
+ player.position.x=clamp(player.position.x,-9.5,9.5);player.position.z=clamp(player.position.z,-9.5,9.5);
+ const toP=player.position.clone().sub(dragon.position);const dist=toP.length();toP.normalize();dragon.rotation.y=Math.atan2(toP.x,toP.z)+Math.PI;dragon.position.addScaledVector(toP,dt*(dist>3.1?1.35:.25));dragon.position.x=clamp(dragon.position.x,-8.5,8.5);dragon.position.z=clamp(dragon.position.z,-8.5,8.5);
+ dragon.userData.wing1.rotation.z=Math.sin(anim*5)*.25;dragon.userData.wing1.rotation.x=Math.sin(anim*5)*.16;dragon.userData.wing_1=dragon.userData.wing1;dragon.userData.wing_1.rotation.z=-dragon.userData.wing1.rotation.z;
+ dragon.userData.tail.rotation.z=Math.sin(anim*2)*.18;
+ if(dist<2.6&&fireCd<=0){hitPlayer(12);fireCd=1.5;stateEl.textContent='IL DRAGO TI COLPISCE!'}fireCd-=dt;
+ if(fireCd<.5&&dist<8)stateEl.textContent='ATTENZIONE: IL DRAGO SI PREPARA';
+ if(keys.space)hitDragon();
+ for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.position.addScaledVector(p.userData.vel,dt);p.userData.vel.y-=5*dt;p.userData.life-=dt;p.scale.multiplyScalar(.985);if(p.userData.life<=0){scene.remove(p);particles.splice(i,1)}}
+ camera.position.x=13+player.position.x*.18;camera.position.z=17+player.position.z*.18;camera.lookAt(player.position.x*.15,0,player.position.z*.15);
+}
+function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.04);update(dt);renderer.render(scene,camera)}
+document.getElementById('start').addEventListener('click',()=>{if(!renderer)init();restart();if(!window.__loop){window.__loop=true;loop()}});
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();keys[k]=true;if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();if(!started)return;if(k==='shift'){dodge=.35;const v=new THREE.Vector3((keys.d?1:0)-(keys.a?1:0),0,(keys.s?1:0)-(keys.w?1:0));if(v.lengthSq())player.position.addScaledVector(v.normalize(),2)}if(k==='q'&&playerMp>=12){playerMp-=12;shield=.8;stateEl.textContent='SCUDO ARCANO'}if(k==='e'&&playerMp>=35){playerMp-=35;if(player.position.distanceTo(dragon.position)<6){dragonHp=clamp(dragonHp-22,0,100);bossEl.style.width=dragonHp+'%';burst(dragon.position.clone().add(new THREE.Vector3(0,1.5,0)),'#75baff',28);if(dragonHp<=0)finish(true)}stateEl.textContent='ESPLOSIONE ARCANA'}}});
+addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});
+addEventListener('resize',()=>{if(!renderer)return;renderer.setSize(innerWidth,innerHeight);const a=innerWidth/innerHeight;camera.left=-9*a;camera.right=9*a;camera.top=9;camera.bottom=-9;camera.updateProjectionMatrix()});
+</script>
+</body></html>
